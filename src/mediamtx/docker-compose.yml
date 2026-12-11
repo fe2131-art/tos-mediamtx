@@ -1,0 +1,276 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Official MediaMTX image
+    # (bluenviron/mediamtx on
+    # Docker Hub, the upstream
+    # author's own image),
+    # version-pinned to the
+    # 1.22.1-ffmpeg tag for amd64
+    # and arm64 (verified from
+    # the Docker Hub API), not
+    # latest. The -ffmpeg variant
+    # is used deliberately: the
+    # standard 1.22.1 image is
+    # scratch (no shell), so it
+    # cannot seed a random admin
+    # password; the -ffmpeg
+    # variant is Alpine-based and
+    # can. The image is bundled
+    # unmodified. MediaMTX is MIT
+    # licensed (upstream LICENSE
+    # bundled verbatim as
+    # upstream-LICENSE.txt); the
+    # bundled Alpine FFmpeg is a
+    # GPL-3.0 distribution build
+    # (no nonfree parts), and the
+    # MediaMTX name is a
+    # trademark of its owner (see
+    # the .lang, disclosed in all
+    # 26 languages). It is a
+    # media server in one
+    # container on this one
+    # published HLS port; no
+    # external database is
+    # needed. A built-in ffmpeg
+    # test-pattern demo stream
+    # works immediately; add your
+    # cameras as pull sources in
+    # mediamtx.yml (for example a
+    # path with source:
+    # rtsp://...) and watch them
+    # in the browser over HLS.
+    image: bluenviron/mediamtx:1.22.1-ffmpeg
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # The TOS data folder is
+    # mounted at /data. It holds
+    # mediamtx.yml and
+    # initial-password.txt. On
+    # first start the wrapper
+    # seeds mediamtx.yml with a
+    # random admin password (see
+    # entrypoint below) and the
+    # demo stream; neither file
+    # is overwritten afterwards.
+    # Privacy: anyone who can
+    # read the app data folder
+    # can read your configuration,
+    # including camera URLs and
+    # passwords you put in
+    # mediamtx.yml and the
+    # initial password; keep the
+    # folder private and back it
+    # up. Deleting the app data
+    # folder deletes the
+    # configuration stored there
+    # (disclosed in all 26
+    # languages).
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/data
+    # HLS HTTP port only (8888
+    # inside the container,
+    # MediaMTX's own HLS port)
+    # at <NAS>:18563: playback
+    # page at /<path>/, playlist
+    # at /<path>/index.m3u8. This
+    # is the only published port,
+    # so the RTSP server (8554,
+    # bound to container
+    # localhost only in the
+    # seeded config), RTMP
+    # (1935), WebRTC (8889),
+    # SRT (8890) and MoQ (8892)
+    # are NOT reachable from the
+    # LAN in this package (RTMP,
+    # WebRTC, SRT and MoQ are
+    # disabled in the seeded
+    # config): you cannot push
+    # streams to this package
+    # from the LAN, only pull
+    # camera sources configured
+    # in mediamtx.yml and watch
+    # them over HLS. No host
+    # networking or privileged
+    # mode is used. The HTTP is
+    # unencrypted. Trusted LAN
+    # only, never expose it to
+    # the internet (see the
+    # .lang, disclosed in all 26
+    # languages).
+    ports:
+      - "18563:8888"
+    # Only the timezone and a
+    # loopback proxy bypass are
+    # set. No credential is
+    # packaged; the admin
+    # password is generated
+    # randomly on first start
+    # (see entrypoint below).
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - no_proxy=127.0.0.1,localhost
+    # user: "0:0" is DELIBERATE
+    # for the start wrapper only:
+    # the wrapper must seed
+    # mediamtx.yml with the
+    # random admin password and
+    # chown the TOS data folder
+    # to the nobody user, then
+    # drops privileges with
+    # setpriv to that
+    # unprivileged user
+    # (65534:65534) for MediaMTX
+    # itself; the image ships
+    # with no User of its own.
+    # Third-party API disclosure:
+    # with the seeded
+    # configuration the server
+    # makes no outbound calls at
+    # all (only the local demo
+    # stream; the HLS player
+    # script hls.min.js is served
+    # by the container itself,
+    # no CDN); only the camera
+    # and service endpoints you
+    # configure as path sources
+    # in mediamtx.yml (for
+    # example your RTSP, RTMP,
+    # SRT or WebRTC cameras) are
+    # contacted, sending stream
+    # requests, the NAS source
+    # IP and the credentials you
+    # configured. No analytics
+    # or telemetry. This is
+    # disclosed in the .lang in
+    # all 26 languages.
+    user: "0:0"
+    # No fixed default
+    # credential protects this
+    # app: upstream ships with an
+    # anonymous "any" user that
+    # can publish and read every
+    # path, so before first
+    # start (no mediamtx.yml yet)
+    # the wrapper generates a
+    # random 32-hex-character
+    # admin password from
+    # /dev/urandom, seeds
+    # mediamtx.yml with internal
+    # authentication for user
+    # admin (publish/read/
+    # playback) and writes the
+    # password to
+    # initial-password.txt (mode
+    # 600) in the app data
+    # folder, so no fixed or
+    # anonymous credential ever
+    # takes effect on the LAN
+    # (verified live:
+    # unauthenticated and
+    # wrong-password requests
+    # rejected with 401,
+    # generated password
+    # accepted). The only
+    # anonymous access left is
+    # from container localhost
+    # (publish to the demo path
+    # for the built-in test
+    # stream, and the control API
+    # bound to 127.0.0.1:9997 for
+    # the healthcheck); neither
+    # is reachable from the LAN.
+    # Open the playback page as
+    # http://admin:<password>@
+    # <NAS>:18563/demo/ (the
+    # server sends no login
+    # prompt). Anyone with the
+    # admin password can watch
+    # every stream, so keep it
+    # secret; change it in
+    # mediamtx.yml after first
+    # login (editing
+    # initial-password.txt
+    # afterwards has no effect).
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mkdir -p /data
+        if [ ! -f /data/mediamtx.yml ]; then
+          pw=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
+          umask 077
+          cat > /data/mediamtx.yml <<EOF
+        # MediaMTX configuration seeded by the TOS package.
+        # Add your cameras as pull sources, for example:
+        # paths:
+        #   hall-camera:
+        #     source: rtsp://admin:password@192.168.1.123:554/stream1
+        # then watch http://admin:<password>@<NAS>:18563/hall-camera/
+        # Only port 18563 (8888 in the container, HLS) is published:
+        # the RTSP server is localhost-only and RTMP, WebRTC, SRT
+        # and MoQ are disabled, so streams cannot be pushed to this
+        # package from the LAN; only configured pull sources and
+        # the demo stream can be watched, over HLS.
+        logLevel: info
+        authMethod: internal
+        authInternalUsers:
+          - user: admin
+            pass: "$$pw"
+            ips: []
+            permissions:
+              - action: publish
+              - action: read
+              - action: playback
+          - user: any
+            pass:
+            ips: ["127.0.0.1", "::1"]
+            permissions:
+              - action: publish
+                path: demo
+              - action: api
+        api: true
+        apiAddress: 127.0.0.1:9997
+        metrics: false
+        pprof: false
+        playback: false
+        rtsp: true
+        rtspTransports: [tcp]
+        rtspAddress: 127.0.0.1:8554
+        rtmp: false
+        hls: true
+        hlsAddress: :8888
+        webrtc: false
+        srt: false
+        moq: false
+        paths:
+          demo:
+            runOnInit: ffmpeg -hide_banner -loglevel warning -re -f lavfi -i testsrc2=size=640x360:rate=15 -f lavfi -i sine=frequency=440 -c:v libx264 -pix_fmt yuv420p -g 30 -c:a aac -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8554/demo
+            runOnInitRestart: yes
+          all_others:
+        EOF
+          printf '%s\n' "$$pw" > /data/initial-password.txt
+          chmod 600 /data/mediamtx.yml /data/initial-password.txt
+        fi
+        chown -R 65534:65534 /data
+        exec setpriv --reuid=65534 --regid=65534 --clear-groups /mediamtx /data/mediamtx.yml
+    # Healthcheck: the control
+    # API (bound to container
+    # localhost only) must answer
+    # the paths list. wget is in
+    # the image (busybox). No
+    # upstream healthcheck is
+    # shipped.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9997/v3/paths/list"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+x-app-meta:
+  web:
+    port: 18563
+    protocol: http
