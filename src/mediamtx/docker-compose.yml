@@ -111,18 +111,13 @@ services:
     environment:
       - TZ=${TZ:-Asia/Shanghai}
       - no_proxy=127.0.0.1,localhost
-    # user: "0:0" is DELIBERATE
-    # for the start wrapper only:
-    # the wrapper must seed
-    # mediamtx.yml with the
-    # random admin password and
-    # chown the TOS data folder
-    # to the nobody user, then
-    # drops privileges with
-    # setpriv to that
-    # unprivileged user
-    # (65534:65534) for MediaMTX
-    # itself; the image ships
+    # user: "65534:65534" (nobody):
+    # the wrapper now runs as nobody
+    # directly, seeds mediamtx.yml
+    # with the random admin password
+    # in the TOS data folder as
+    # nobody, and MediaMTX itself
+    # runs as nobody; the image ships
     # with no User of its own.
     # Third-party API disclosure:
     # with the seeded
@@ -145,7 +140,7 @@ services:
     # or telemetry. This is
     # disclosed in the .lang in
     # all 26 languages.
-    user: "0:0"
+    user: "65534:65534"
     # No fixed default
     # credential protects this
     # app: upstream ships with an
@@ -254,8 +249,7 @@ services:
           printf '%s\n' "$$pw" > /data/initial-password.txt
           chmod 600 /data/mediamtx.yml /data/initial-password.txt
         fi
-        chown -R 65534:65534 /data
-        exec setpriv --reuid=65534 --regid=65534 --clear-groups /mediamtx /data/mediamtx.yml
+        exec /mediamtx /data/mediamtx.yml
     # Healthcheck: the control
     # API (bound to container
     # localhost only) must answer
